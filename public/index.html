@@ -34,8 +34,6 @@ h1{background:#ffd23f;color:#000;border:3px solid var(--fg);box-shadow:8px 8px 0
 input:focus{background:#d6f5ff;color:#000}
 .go{background:#ff6b35}
 #w{background:#25d366;color:#000}
-#k{display:inline-block;background:#3a86ff;color:#000;padding:4px 8px}
-#k:empty{display:none}
 details{color:#000;background:#ffd23f}
 details:nth-child(4n+2){background:#ff8cc6}
 details:nth-child(4n+3){background:#6ee7f9}
@@ -57,7 +55,6 @@ details p{color:#000}
 <section id="r" hidden>
 <h2 id="h"></h2>
 <p id="s"></p>
-<small id="k"></small>
 <div id="list"></div>
 <button id="w">Share on WhatsApp</button>
 </section>
@@ -67,7 +64,7 @@ const $=id=>document.getElementById(id);
 if(matchMedia('(prefers-color-scheme:dark)').matches)document.body.classList.add('dark');
 $('t').onclick=()=>document.body.classList.toggle('dark');
 const add=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
-const demo={title:'Sample lesson (offline demo, not your video)',summary:'This is built-in example text. Real notes need the online version with an API key.',keywords:['Cash Book','Balance Sheet'],topics:[{time:'00:00',name:'Cash Book',notes:'Records cash and bank receipts and payments.'},{time:'12:30',name:'Balance Sheet',notes:'Shows assets, liabilities and capital on a date.'}]};
+const demo={title:'Sample lesson (offline demo, not your video)',summary:'This is built-in example text.',definitions:[{name:'Cash Book',text:'Records cash and bank receipts and payments.'}],concepts:[{name:'Balance Sheet',text:'Shows assets, liabilities and capital on a date.'}],examples:[]};
 const offline=()=>location.protocol==='file:'||!navigator.onLine;
 let link='';
 $('f').onsubmit=async ev=>{
@@ -91,9 +88,12 @@ if(!res.ok||d.error)throw new Error(d.error);
 }
 link=typed;
 $('h').textContent=d.title;$('s').textContent=d.summary;
-$('k').textContent=(d.keywords||[]).join(' · ');
 $('list').replaceChildren();
-for(const t of d.topics){const box=add('details','',$('list'));add('summary',t.time+' · '+t.name,box);add('p',t.notes,box)}
+for(const [heading,items] of [['Definitions',d.definitions],['Concepts',d.concepts],['Examples from the video',d.examples]]){
+add('h2',heading,$('list'));
+if(!items.length)add('p','None found in this video.',$('list'));
+for(const t of items){const box=add('details','',$('list'));box.open=true;add('summary',t.name,box);add('p',t.text,box)}
+}
 $('e').textContent='';$('r').hidden=false;
 }catch(err){$('e').textContent=err instanceof TypeError?'Could not reach the server. Check your connection.':err.message||'Something went wrong.'}
 go.disabled=false;$('p').hidden=true;
