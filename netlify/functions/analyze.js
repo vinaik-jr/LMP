@@ -1,17 +1,19 @@
 export const config = { path: '/api/analyze' };
 
 export default async function handler(req) {
-  const v = new URL(req.url).searchParams.get('v') || '';
+  const q = new URL(req.url).searchParams;
+  const v = q.get('v') || '';
+  const start = Math.max(0, parseInt(q.get('start')) || 0), end = parseInt(q.get('end')) || 0;
   if (!/^[\w-]{11}$/.test(v)) return Response.json({ error: 'Invalid video link.' }, { status: 400 });
   const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-  const prompt = 'You are making revision notes from this lecture video. Use ONLY what the teacher says or shows in the video. Never add your own facts, definitions or examples. Cover everything taught. Return JSON only: {"title":string,"summary":string,"definitions":[{"name":string,"text":string}],"concepts":[{"name":string,"text":string}],"examples":[{"name":string,"text":string}]}. summary: brief overview of what was taught. concepts: explain each one as the teacher did. examples: only examples actually given in the video, with their numbers and steps. If the video has no definitions or examples, return an empty list. Do not include timestamps. Use simple English.';
+  const prompt = 'You are making revision notes from this lecture video. Use ONLY what the teacher says or shows in the video. Never add your own facts, definitions or examples. Cover everything taught. Return JSON only: {"title":string,"summary":string,"definitions":[{"name":string,"text":string}],"concepts":[{"name":string,"text":string}],"examples":[{"name":string,"text":string}]}. summary: brief overview of what was taught. concepts: explain each one as the teacher did. examples: only examples actually given in the video, with their numbers and steps. If the video has no definitions or examples, return an empty list. Do not include timestamps. Use simple English. Be short but do not skip any concept. Also return "tables": [{"name":string,"columns":[string],"rows":[[string]]}] for every worked problem, account format or comparison shown in the video, with all figures exactly as shown; never fill a missing figure. In each concept add "photo": a 2-4 word image search term if a real photo or diagram would help, else "".';
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       signal: AbortSignal.timeout(55000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify({
-        contents: [{ parts: [{ file_data: { file_uri: `https://www.youtube.com/watch?v=${v}` } }, { text: prompt }] }],
+        contents: [{ parts: [{ file_data: { file_uri: `https://www.youtube.com/watch?v=${v}` }, ...(end > start && { video_metadata: { start_offset: `${start}s`, end_offset: `${end}s` } }) }, { text: prompt }] }],
         generationConfig: { responseMimeType: 'application/json', mediaResolution: 'MEDIA_RESOLUTION_LOW', thinkingConfig: { thinkingLevel: 'low' } }
       })
     });
@@ -23,8 +25,9 @@ export default async function handler(req) {
     const out = JSON.parse(d.candidates[0].content.parts.map(p => p.text || '').join(''));
     const str = x => typeof x === 'string' && x.trim() !== '';
     const list = a => Array.isArray(a) && a.every(x => x && str(x.name) && str(x.text));
-    if (!str(out.title) || !str(out.summary) || !list(out.definitions) || !list(out.concepts) || !list(out.examples)) throw new Error();
-    return Response.json(out, { headers: { 'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=2592000', 'Netlify-Vary': 'query=v' } });
+    if (!str(out.title) || !str(out.summary) || !list(out.definitions) || !list(out.concepts) || !list(out.examples) || !Array.isArray(out.tables) ||
+        !out.tables.every(t => t && str(t.name) && Array.isArray(t.columns) && Array.isArray(t.rows) && t.rows.every(Array.isArray))) throw new Error();
+    return Response.json(out, { headers: { 'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=2592000', 'Netlify-Vary': 'query=v|start|end' } });
   } catch (e) {
     console.error(e);
     const why = e.name === 'TimeoutError' ? 'Google took longer than 55 seconds.' : e.message || 'The AI reply was incomplete.';
