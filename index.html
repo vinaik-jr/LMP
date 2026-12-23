@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LMP · Last Minute Prep</title>
+<style>
+:root{--bg:#fff;--fg:#000;--g:#16a36a}
+.dark{--bg:#101110;--fg:#f5f7f5}
+*{box-sizing:border-box}
+body{margin:0;overflow-wrap:anywhere;background:var(--bg);color:var(--fg);font:16px/1.5 ui-monospace,Consolas,monospace}
+main{max-width:720px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:4px solid;padding-bottom:12px;text-transform:uppercase}
+h1{font:900 clamp(2.4rem,11vw,4.5rem)/1 Impact,"Arial Black",sans-serif;text-transform:uppercase;margin:40px 0 16px}
+h2{text-transform:uppercase}
+form{display:flex;gap:16px;flex-wrap:wrap;margin:24px 0}
+input,button{font:inherit;padding:14px 18px;border:3px solid var(--fg);border-radius:0;background:var(--bg);color:var(--fg)}
+input{flex:1;min-width:220px}
+button{cursor:pointer;font-weight:700;text-transform:uppercase;box-shadow:5px 5px 0 var(--fg)}
+.go{background:var(--g);color:#000}
+button:active{transform:translate(5px,5px);box-shadow:none}
+button:disabled{opacity:.5}
+:focus-visible{outline:4px solid var(--g);outline-offset:3px}
+progress{width:100%;accent-color:var(--g)}
+details{border:3px solid var(--fg);padding:12px 16px;margin:16px 0;box-shadow:5px 5px 0 var(--g)}
+summary{cursor:pointer;font-weight:700}
+[hidden]{display:none}
+.logo{display:block;font:900 4rem/1 Impact,"Arial Black",sans-serif;letter-spacing:3px;text-shadow:4px 4px 0 #ff4fa3}
+.tag{font:1rem "Courier New",Courier,monospace;text-transform:none}
+:root{--bg:#fff8e7}
+.dark{--bg:#15122b}
+h1{background:#ffd23f;color:#000;border:3px solid var(--fg);box-shadow:8px 8px 0 #3a86ff;padding:16px}
+#t{background:#b388ff;color:#000}
+input:focus{background:#d6f5ff;color:#000}
+.go{background:#ff6b35}
+#w{background:#25d366;color:#000}
+#k{display:inline-block;background:#3a86ff;color:#000;padding:4px 8px}
+#k:empty{display:none}
+details{color:#000;background:#ffd23f}
+details:nth-child(4n+2){background:#ff8cc6}
+details:nth-child(4n+3){background:#6ee7f9}
+details:nth-child(4n){background:#a7f070}
+details p{color:#000}
+</style>
+</head>
+<body>
+<main>
+<header><div><b class="logo">LMP</b><span class="tag">last minute prep</span></div><button id="t" aria-label="Toggle theme">◐</button></header>
+<h1>Watch less.<br>Understand more.</h1>
+<p>Turn a lecture into notes, topics and tests.</p>
+<form id="f">
+<input id="u" type="url" required placeholder="Paste a YouTube lecture link" aria-label="YouTube link">
+<button class="go">Start</button>
+</form>
+<small id="e" role="alert"></small>
+<progress id="p" max="100" value="0" hidden></progress>
+<section id="r" hidden>
+<h2 id="h"></h2>
+<p id="s"></p>
+<small id="k"></small>
+<div id="list"></div>
+<button id="w">Share on WhatsApp</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+if(matchMedia('(prefers-color-scheme:dark)').matches)document.body.classList.add('dark');
+$('t').onclick=()=>document.body.classList.toggle('dark');
+const add=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
+const demo={title:'Sample lesson (offline demo, not your video)',summary:'This is built-in example text. Real notes need the online version with an API key.',keywords:['Cash Book','Balance Sheet'],topics:[{time:'00:00',name:'Cash Book',notes:'Records cash and bank receipts and payments.'},{time:'12:30',name:'Balance Sheet',notes:'Shows assets, liabilities and capital on a date.'}]};
+const offline=()=>location.protocol==='file:'||!navigator.onLine;
+let link='';
+$('f').onsubmit=async ev=>{
+ev.preventDefault();
+let id='';
+const typed=$('u').value.trim();
+try{const x=new URL(typed),h=x.hostname.replace(/^(www|m|music)\./,''),part=x.pathname.split('/');
+if(h==='youtu.be')id=part[1];
+else if(h==='youtube.com'||h==='youtube-nocookie.com')id=part[1]==='watch'?x.searchParams.get('v'):['shorts','live','embed'].includes(part[1])?part[2]:''}catch{}
+$('r').hidden=true;
+if(!/^[\w-]{11}$/.test(id)){$('e').textContent='Please paste a YouTube video link.';return}
+const go=document.querySelector('.go');
+go.disabled=true;$('e').textContent='Analysing. This can take a few minutes.';
+$('p').hidden=false;$('p').removeAttribute('value');
+try{
+let d=demo;
+if(!offline()){
+const res=await fetch('/api/analyze?v='+id);
+d=await res.json().catch(()=>({error:'The analysis server did not respond.'}));
+if(!res.ok||d.error)throw new Error(d.error);
+}
+link=typed;
+$('h').textContent=d.title;$('s').textContent=d.summary;
+$('k').textContent=(d.keywords||[]).join(' · ');
+$('list').replaceChildren();
+for(const t of d.topics){const box=add('details','',$('list'));add('summary',t.time+' · '+t.name,box);add('p',t.notes,box)}
+$('e').textContent='';$('r').hidden=false;
+}catch(err){$('e').textContent=err instanceof TypeError?'Could not reach the server. Check your connection.':err.message||'Something went wrong.'}
+go.disabled=false;$('p').hidden=true;
+};
+$('w').onclick=()=>open('https://wa.me/?text='+encodeURIComponent('Study this lecture: '+link),'_blank','noopener');
+</script>
+</body>
+</html>
