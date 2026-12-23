@@ -41,8 +41,9 @@ details:nth-child(4n){background:#a7f070}
 details p{color:#000}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--bg)}td,th{border:2px solid var(--fg);padding:8px;text-align:left;min-width:90px}
 img{max-width:100%;display:block;margin:12px 0}
-#show{position:fixed;inset:0;background:#3a86ff;color:#000;display:grid;place-content:center;gap:24px;padding:24px;overflow:auto}
-#show p{background:#ffd23f;color:#000;border:3px solid #000;padding:24px;font-size:1.4rem;max-width:720px}
+#show{position:fixed;inset:0;overflow:auto;background:var(--bg);color:var(--fg)}
+#show>div{max-width:720px;margin:auto;padding:20px}
+#show p{color:var(--fg);white-space:pre-line}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -53,7 +54,6 @@ img{max-width:100%;display:block;margin:12px 0}
 <p>Turn a lecture into short exam notes.</p>
 <form id="f">
 <input id="u" type="url" required placeholder="Paste a YouTube lecture link" aria-label="YouTube link">
-<input id="m" type="number" min="1" max="240" required placeholder="Video length in minutes" aria-label="Video length in minutes">
 <button class="go">Start</button>
 </form>
 <small id="e" role="alert"></small>
@@ -65,7 +65,8 @@ img{max-width:100%;display:block;margin:12px 0}
 <button id="w">Share on WhatsApp</button>
 </section>
 </main>
-<div id="show" hidden><h2 id="st"></h2><p id="sx"></p><button id="sc">Close</button></div>
+<div id="show" hidden><div><button id="sc">← Back</button><h2 id="st"></h2><div id="sx"></div></div></div>
+<div id="yt" style="position:absolute;left:-9999px"></div>
 <script>
 const $=id=>document.getElementById(id);
 if(matchMedia('(prefers-color-scheme:dark)').matches)document.body.classList.add('dark');
@@ -74,7 +75,7 @@ const add=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=
 const demo={title:'Sample lesson (offline demo, not your video)',summary:'This is built-in example text.',definitions:[{name:'Cash Book',text:'Records cash and bank receipts and payments.'}],concepts:[{name:'Balance Sheet',text:'Shows assets, liabilities and capital on a date.'}],examples:[]};
 const offline=()=>location.protocol==='file:'||!navigator.onLine;
 let link='';
-function render(d,i,total){
+function render(d,i,total,id,start,end){
 const L=$('list');
 if(total>1)add('h2',`Part ${i+1}: ${d.title}`,L);else $('h').textContent=d.title;
 add('p',d.summary,L);
@@ -82,7 +83,7 @@ for(const [heading,items] of [['Definitions',d.definitions],['Concepts',d.concep
 if(!items.length)continue;
 add('h2',heading,L);
 for(const t of items){const box=add('details','',L);box.open=true;add('summary',t.name,box);add('p',t.text,box);
-if(heading==='Concepts'){add('button','▶ Explain aloud',box).onclick=()=>explain(t);
+if(heading==='Concepts'){add('button','▶ Read aloud (10-mark answer)',box).onclick=()=>explain(t,id,start,end);
 if(t.photo)add('button','Find photo',box).onclick=e=>photo(t.photo,box,e.target)}}
 }
 for(const t of d.tables||[]){add('h2',t.name,L);const tb=add('table','',add('div','',L));tb.parentNode.className='scroll';
@@ -98,15 +99,32 @@ const a=add('a','Photo from Wikimedia Commons, not from your video (source)',box
 }catch{btn.textContent='No photo found'}
 }
 let run=0;
-function explain(t){
-const me=++run,parts=t.text.match(/[^.!?]+(?:[.!?]+(?!\d)|$)/g)||[t.text];
-speechSynthesis?.cancel();$('st').textContent=t.name;$('show').hidden=false;
-let i=0;
-(function next(){
-if(me!==run||i>=parts.length)return;
-$('sx').textContent=parts[i++].trim();
-const u=new SpeechSynthesisUtterance($('sx').textContent);u.onend=next;speechSynthesis.speak(u);
-})();
+async function explain(t,id,start,end){
+const me=++run,body=$('sx');
+speechSynthesis?.cancel();$('st').textContent=t.name;body.replaceChildren();$('show').hidden=false;
+const wait=add('p','Writing the detailed answer. This can take a minute.',body);
+let d={sections:[{name:'Offline demo',text:t.text}]};
+try{
+if(!offline()){
+const res=await fetch(`/api/analyze?v=${id}&start=${start}&end=${end}&topic=${encodeURIComponent(t.name)}`);
+d=await res.json();
+if(!res.ok||d.error)throw new Error(d.error);
+}
+}catch(e){if(me===run)wait.textContent='Could not load the answer. Go back and try again. '+e.message;return}
+if(me!==run)return;
+wait.remove();
+for(const x of d.sections){add('h3',x.name,body);add('p',x.text,body)}
+const say=d.sections.flatMap(x=>[x.name,...(x.text.match(/[^.!?]+(?:[.!?]+(?!\d)|$)/g)||[x.text])]);
+if(window.speechSynthesis)for(const line of say)speechSynthesis.speak(new SpeechSynthesisUtterance(line));
+}
+function duration(id){
+return new Promise(done=>{
+const timer=setTimeout(()=>done(0),10000);
+const make=()=>{const el=add('div','',$('yt'));const p=new YT.Player(el,{videoId:id,events:{onReady:()=>{clearTimeout(timer);done(Math.ceil(p.getDuration()));p.destroy()},onError:()=>{clearTimeout(timer);done(0)}}})};
+if(window.YT?.Player)return make();
+window.onYouTubeIframeAPIReady=make;
+add('script','',document.head).src='https://www.youtube.com/iframe_api';
+});
 }
 $('sc').onclick=()=>{run++;speechSynthesis?.cancel();$('show').hidden=true};
 $('f').onsubmit=async ev=>{
@@ -122,22 +140,25 @@ const go=document.querySelector('.go');
 go.disabled=true;$('e').textContent='Analysing. This can take a few minutes.';
 $('p').hidden=false;$('p').removeAttribute('value');
 try{
-const mins=+$('m').value,total=offline()?1:Math.ceil(mins/10);
+$('e').textContent='Checking the video length.';
+const secs=offline()?0:await duration(id),total=Math.max(1,Math.ceil(secs/600));
 $('h').textContent='';$('s').textContent='';$('list').replaceChildren();link=typed;
 const failed=[];
 for(let i=0;i<total;i++){
+const start=i*600,end=Math.min(secs,start+600),span=`${i*10}-${Math.ceil(end/60)} min`;
 $('e').textContent=`Analysing part ${i+1} of ${total}. Keep this page open.`;
 let d=demo,msg='';
 if(!offline())for(let n=0;n<3;n++){
-const res=await fetch(`/api/analyze?v=${id}&start=${i*600}&end=${Math.min(mins,(i+1)*10)*60}`);
+const res=await fetch(`/api/analyze?v=${id}&start=${start}&end=${end}`);
 d=await res.json().catch(()=>({error:'The analysis server did not respond.'}));
 msg=res.ok&&!d.error?'':d.error;
 if(!msg||!/503|429|did not respond/.test(msg))break;
 if(n<2)await new Promise(r=>setTimeout(r,window.wait??20000));
 }
-if(msg){failed.push(`Part ${i+1} (${i*10}-${Math.min(mins,(i+1)*10)} min): ${msg}`);continue}
-render(d,i,total);$('r').hidden=false;
+if(msg){failed.push(`Part ${i+1} (${span}): ${msg}`);continue}
+render(d,i,total,id,start,end);$('r').hidden=false;
 }
+if(!secs&&!offline())failed.push('Video length could not be read, so long videos may be incomplete.');
 $('e').textContent=failed.length?'INCOMPLETE NOTES. Missing: '+failed.join(' | '):'';
 }catch(err){$('e').textContent=err instanceof TypeError?'Could not reach the server. Check your connection.':err.message||'Something went wrong.'}
 go.disabled=false;$('p').hidden=true;
