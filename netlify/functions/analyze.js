@@ -12,17 +12,22 @@ export default async function handler(req) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ parts: [{ file_data: { file_uri: `https://www.youtube.com/watch?v=${v}` } }, { text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', mediaResolution: 'MEDIA_RESOLUTION_LOW' }
+        generationConfig: { responseMimeType: 'application/json', mediaResolution: 'MEDIA_RESOLUTION_LOW', thinkingConfig: { thinkingLevel: 'low' } }
       })
     });
-    if (!r.ok) { console.error(r.status, await r.text()); throw new Error(); }
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(`Google error ${r.status}: ${e.error?.message || 'no details'}`);
+    }
     const d = await r.json();
     const out = JSON.parse(d.candidates[0].content.parts.map(p => p.text || '').join(''));
     const str = x => typeof x === 'string' && x.trim() !== '';
     if (!str(out.title) || !str(out.summary) || !Array.isArray(out.keywords) || !out.keywords.every(str) ||
         !Array.isArray(out.topics) || !out.topics.length || !out.topics.every(t => t && str(t.time) && str(t.name) && str(t.notes))) throw new Error();
     return Response.json(out, { headers: { 'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=2592000', 'Netlify-Vary': 'query=v' } });
-  } catch {
-    return Response.json({ error: 'Could not analyse this video. Check that it is public, or try a shorter one.' }, { status: 502 });
+  } catch (e) {
+    console.error(e);
+    const why = e.name === 'TimeoutError' ? 'Google took longer than 55 seconds.' : e.message || 'The AI reply was incomplete.';
+    return Response.json({ error: `Could not analyse: ${why}` }, { status: 502 });
   }
 }
