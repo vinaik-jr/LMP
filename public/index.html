@@ -69,7 +69,6 @@ img{max-width:100%;display:block;margin:12px 0}
 <div id="yt" style="position:absolute;left:-9999px"></div>
 <script>
 const $=id=>document.getElementById(id);
-if(matchMedia('(prefers-color-scheme:dark)').matches)document.body.classList.add('dark');
 $('t').onclick=()=>document.body.classList.toggle('dark');
 const add=(tag,text,parent)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
 const demo={title:'Sample lesson (offline demo, not your video)',summary:'This is built-in example text.',definitions:[{name:'Cash Book',text:'Records cash and bank receipts and payments.'}],concepts:[{name:'Balance Sheet',text:'Shows assets, liabilities and capital on a date.'}],examples:[]};
