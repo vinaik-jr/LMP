@@ -24,7 +24,8 @@ export default async function handler(req) {
       throw new Error(`Google error ${r.status}: ${e.error?.message || 'no details'}`);
     }
     const d = await r.json();
-    const out = JSON.parse(d.candidates[0].content.parts.map(p => p.text || '').join(''));
+    const out = JSON.parse(d.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || 'null');
+    if (!out) throw new Error();
     const str = x => typeof x === 'string' && x.trim() !== '';
     const headers = { 'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=2592000', 'Netlify-Vary': 'query=v|start|end|topic' };
     if (topic) {
@@ -37,7 +38,7 @@ export default async function handler(req) {
     return Response.json(out, { headers });
   } catch (e) {
     console.error(e);
-    const why = e.name === 'TimeoutError' ? 'Google took longer than 55 seconds.' : e.message || 'The AI reply was incomplete.';
+    const why = e.name === 'TimeoutError' ? 'Google took longer than 55 seconds.' : (e.name !== 'SyntaxError' && e.message) || 'The AI reply was incomplete.';
     return Response.json({ error: `Could not analyse: ${why}` }, { status: 502 });
   }
 }
