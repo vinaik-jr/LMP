@@ -107,7 +107,7 @@ let d={sections:[{name:'Offline demo',text:t.text}]};
 try{
 if(!offline()){
 const res=await fetch(`/api/analyze?v=${id}&start=${start}&end=${end}&topic=${encodeURIComponent(t.name)}`);
-d=await res.json();
+d=await res.json().catch(()=>({error:'The analysis server did not respond.'}));
 if(!res.ok||d.error)throw new Error(d.error);
 }
 }catch(e){if(me===run)wait.textContent='Could not load the answer. Go back and try again. '+e.message;return}
